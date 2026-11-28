@@ -1,0 +1,33 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Deny-all par défaut : rien n'est accessible sans règle explicite
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    match /pieces/{pieceId} {
+      // Lecture : uniquement ses propres souvenirs (la requête cliente
+      // WHERE userId == uid satisfait cette contrainte)
+      allow read: if request.auth != null
+                  && resource.data.userId == request.auth.uid;
+
+      // Création : impossible d'écrire dans le compte de quelqu'un d'autre
+      allow create: if request.auth != null
+                    && request.resource.data.userId == request.auth.uid
+                    && request.resource.size() < 256 * 1024;
+
+      // Modification : le document doit appartenir à l'auteur AVANT et APRÈS
+      // (empêche le vol de fiche via changement du champ userId)
+      allow update: if request.auth != null
+                    && resource.data.userId == request.auth.uid
+                    && request.resource.data.userId == request.auth.uid
+                    && request.resource.size() < 256 * 1024;
+
+      // Suppression : uniquement ses propres souvenirs
+      allow delete: if request.auth != null
+                    && resource.data.userId == request.auth.uid;
+    }
+  }
+}
