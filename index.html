@@ -5,16 +5,37 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#fcfaf8">
     <meta name="description" content="Entracte - Mon Journal de Théâtre Personnel">
-    
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+
+    <!--
+        CSP stricte : aucun script inline autorisé, tout le JS est dans app.js.
+        NB : frame-ancestors ne fonctionne pas en <meta> ; ajoutez-le via un
+        en-tête HTTP si votre hébergeur le permet (Cloudflare Pages : _headers).
+        À terme : compilez Tailwind en local pour retirer cdn.tailwindcss.com
+        et durcir encore script-src/style-src.
+    -->
+    <meta http-equiv="Content-Security-Policy" content="
+        default-src 'self';
+        script-src 'self' https://cdn.tailwindcss.com https://www.gstatic.com;
+        style-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com https://fonts.googleapis.com;
+        font-src https://cdnjs.cloudflare.com https://fonts.gstatic.com;
+        img-src 'self' https: data:;
+        connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com;
+        frame-src https://www.youtube-nocookie.com;
+        base-uri 'self';
+        form-action 'self';
+        object-src 'none';
+    ">
+
     <link rel="manifest" href="manifest.json">
-    
+
     <title>Entracte - Mon Journal de Théâtre</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    
+
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Inter:wght@400;500;600&display=swap');
-        
+
         body {
             font-family: 'Inter', sans-serif;
             background-color: #fcfaf8;
@@ -80,8 +101,9 @@
             <h1 class="text-6xl font-black text-gray-900 mb-4">Entracte.</h1>
             <p class="text-gray-400 mb-12 text-lg italic">Votre carnet de loge personnel.</p>
             <form id="auth-form" class="space-y-4">
-                <input type="email" id="auth-email" required placeholder="Email" class="w-full p-4 bg-white border border-gray-100 rounded-2xl outline-none shadow-sm focus:ring-2 focus:ring-black">
-                <input type="password" id="auth-password" required placeholder="Mot de passe" class="w-full p-4 bg-white border border-gray-100 rounded-2xl outline-none shadow-sm focus:ring-2 focus:ring-black">
+                <input type="email" id="auth-email" required autocomplete="email" placeholder="Email" class="w-full p-4 bg-white border border-gray-100 rounded-2xl outline-none shadow-sm focus:ring-2 focus:ring-black">
+                <!-- minlength renforcé : 8 caractères minimum -->
+                <input type="password" id="auth-password" required minlength="8" autocomplete="current-password" placeholder="Mot de passe" class="w-full p-4 bg-white border border-gray-100 rounded-2xl outline-none shadow-sm focus:ring-2 focus:ring-black">
                 <div class="pt-4 space-y-3">
                     <button type="submit" id="auth-submit-btn" class="w-full py-4 bg-black text-white rounded-2xl font-bold shadow-xl active:scale-95 transition-all">Se connecter</button>
                     <button type="button" id="toggle-auth-mode" class="text-sm text-gray-400 hover:text-black transition">Pas encore de compte ? S'inscrire</button>
@@ -98,14 +120,14 @@
                 <div class="flex items-center gap-3 mt-2">
                     <p id="user-display" class="text-gray-400 text-sm font-medium"></p>
                     <span class="text-gray-200">|</span>
-                    <button onclick="logout()" class="text-[10px] font-black text-gray-400 hover:text-red-500 uppercase tracking-widest transition">Déconnexion</button>
+                    <button id="logout-btn" class="text-[10px] font-black text-gray-400 hover:text-red-500 uppercase tracking-widest transition">Déconnexion</button>
                 </div>
             </div>
             <div class="flex gap-3 w-full md:w-auto">
-                <button onclick="openTopFiveModal()" class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-amber-100 text-amber-800 px-6 py-5 rounded-3xl font-bold active:scale-95 transition-all">
+                <button id="pantheon-btn" class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-amber-100 text-amber-800 px-6 py-5 rounded-3xl font-bold active:scale-95 transition-all">
                     <i class="fas fa-crown"></i> Panthéon
                 </button>
-                <button onclick="openFormModal()" class="flex-[2] md:flex-none bg-black text-white px-8 py-5 rounded-3xl shadow-xl font-bold active:scale-95 transition-all">
+                <button id="new-piece-btn" class="flex-[2] md:flex-none bg-black text-white px-8 py-5 rounded-3xl shadow-xl font-bold active:scale-95 transition-all">
                     Nouveau souvenir
                 </button>
             </div>
@@ -115,10 +137,10 @@
         <div class="flex flex-col md:flex-row gap-4 mb-12 items-center">
             <div class="flex-grow relative w-full">
                 <i class="fas fa-search absolute left-5 top-1/2 -translate-y-1/2 text-gray-300"></i>
-                <input type="text" id="search-input" oninput="applyFilters()" placeholder="Rechercher une pièce, un auteur..." class="w-full pl-14 pr-6 py-4 rounded-3xl border-none shadow-sm focus:ring-2 focus:ring-black outline-none bg-white">
+                <input type="text" id="search-input" placeholder="Rechercher une pièce, un auteur..." class="w-full pl-14 pr-6 py-4 rounded-3xl border-none shadow-sm focus:ring-2 focus:ring-black outline-none bg-white">
             </div>
             <div class="flex gap-2 w-full md:w-auto">
-                <select id="sort-select" onchange="applyFilters()" class="flex-grow md:w-48 p-4 bg-white rounded-2xl border-none shadow-sm outline-none focus:ring-2 focus:ring-black font-semibold text-sm cursor-pointer">
+                <select id="sort-select" class="flex-grow md:w-48 p-4 bg-white rounded-2xl border-none shadow-sm outline-none focus:ring-2 focus:ring-black font-semibold text-sm cursor-pointer">
                     <option value="date-desc">Plus récents</option>
                     <option value="date-asc">Plus anciens</option>
                     <option value="rating-desc">Meilleures notes</option>
@@ -133,11 +155,11 @@
     </div>
 
     <!-- MODAL PANTHÉON (TOP 5) -->
-    <div id="top-five-modal" onclick="closeOnBackdrop(event)" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-4 z-[70] backdrop-blur-xl overflow-y-auto">
-        <div onclick="event.stopPropagation()" class="bg-[#111] text-white rounded-[2.5rem] max-w-lg w-full shadow-2xl overflow-hidden my-auto p-8 border border-white/10">
+    <div id="top-five-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-4 z-[70] backdrop-blur-xl overflow-y-auto">
+        <div data-modal-card class="bg-[#111] text-white rounded-[2.5rem] max-w-lg w-full shadow-2xl overflow-hidden my-auto p-8 border border-white/10">
             <div class="flex justify-between items-center mb-8">
                 <h2 class="text-3xl font-bold flex items-center gap-3"><i class="fas fa-crown text-amber-500"></i> Mon Panthéon</h2>
-                <button onclick="closeModals()" class="text-white/40 hover:text-white p-2"><i class="fas fa-times text-2xl"></i></button>
+                <button id="topfive-close-btn" class="text-white/40 hover:text-white p-2" aria-label="Fermer"><i class="fas fa-times text-2xl"></i></button>
             </div>
             <div id="pantheon-list" class="space-y-4">
                 <!-- Top 5 items injected here -->
@@ -147,23 +169,22 @@
     </div>
 
     <!-- MODAL LECTURE -->
-    <div id="view-modal" onclick="closeOnBackdrop(event)" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 backdrop-blur-md overflow-y-auto">
-        <div onclick="event.stopPropagation()" class="bg-white rounded-[2.5rem] max-w-2xl w-full shadow-2xl overflow-hidden my-auto relative">
+    <div id="view-modal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 backdrop-blur-md overflow-y-auto">
+        <div data-modal-card class="bg-white rounded-[2.5rem] max-w-2xl w-full shadow-2xl overflow-hidden my-auto relative">
             <div id="view-header-color" class="h-3 w-full"></div>
             <div class="p-8 md:p-10">
                 <div class="flex justify-between items-start mb-8">
                     <div id="view-rating" class="rating-badge w-16 h-16 rounded-2xl flex items-center justify-center text-white font-black text-2xl"></div>
                     <div class="flex gap-4">
-                        <!-- Étoile déplacée ici -->
-                        <button id="view-star-btn" class="w-12 h-12 flex items-center justify-center rounded-full bg-gray-50 text-2xl transition-all active:scale-90">
+                        <button id="view-star-btn" class="w-12 h-12 flex items-center justify-center rounded-full bg-gray-50 text-2xl transition-all active:scale-90" aria-label="Ajouter au Panthéon">
                             <i class="fas fa-star"></i>
                         </button>
-                        <button onclick="closeModals()" class="w-12 h-12 flex items-center justify-center rounded-full bg-gray-50 text-gray-300 hover:text-black transition"><i class="fas fa-times text-2xl"></i></button>
+                        <button id="view-close-btn" class="w-12 h-12 flex items-center justify-center rounded-full bg-gray-50 text-gray-300 hover:text-black transition" aria-label="Fermer"><i class="fas fa-times text-2xl"></i></button>
                     </div>
                 </div>
                 <h2 id="view-title" class="text-3xl md:text-5xl font-bold text-gray-900 mb-3 leading-tight"></h2>
                 <p id="view-author" class="text-xl text-gray-500 font-medium mb-10"></p>
-                
+
                 <div class="grid grid-cols-2 gap-8 mb-10 pb-8 border-b border-gray-100">
                     <div>
                         <p class="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-black mb-2">Lieu de Magie</p>
@@ -174,49 +195,49 @@
                         <p id="view-date" class="font-bold text-gray-800 text-lg"></p>
                     </div>
                 </div>
-                
+
                 <div class="relative">
                     <i class="fas fa-quote-left absolute -left-4 -top-4 text-gray-100 text-6xl -z-10"></i>
                     <p id="view-critique" class="critique-text text-gray-700 italic serif text-xl relative z-10"></p>
                 </div>
 
-<!-- NOUVELLE SECTION MULTIMÉDIA DE LA FICHE -->
-<div id="view-media-section" class="hidden mt-12 space-y-10">
+                <!-- SECTION MULTIMÉDIA DE LA FICHE -->
+                <div id="view-media-section" class="hidden mt-12 space-y-10">
 
-    <!-- Vidéo YouTube -->
-    <section id="view-video-section" class="hidden">
-        <h3 class="text-xl font-bold text-gray-900 mb-4">
-            <i class="fab fa-youtube text-red-600 mr-2"></i>Vidéo
-        </h3>
-        <div class="aspect-video overflow-hidden rounded-3xl bg-black">
-            <iframe id="view-video"
-                class="w-full h-full"
-                title="Vidéo YouTube du spectacle"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                referrerpolicy="strict-origin-when-cross-origin"
-                allowfullscreen></iframe>
-        </div>
-    </section>
+                    <!-- Vidéo YouTube -->
+                    <section id="view-video-section" class="hidden">
+                        <h3 class="text-xl font-bold text-gray-900 mb-4">
+                            <i class="fab fa-youtube text-red-600 mr-2"></i>Vidéo
+                        </h3>
+                        <div class="aspect-video overflow-hidden rounded-3xl bg-black">
+                            <iframe id="view-video"
+                                class="w-full h-full"
+                                title="Vidéo YouTube du spectacle"
+                                allow="autoplay; encrypted-media; picture-in-picture; web-share"
+                                referrerpolicy="strict-origin-when-cross-origin"
+                                allowfullscreen></iframe>
+                        </div>
+                    </section>
 
-    <!-- Galerie photo -->
-    <section id="view-gallery-section" class="hidden">
-        <h3 class="text-xl font-bold text-gray-900 mb-4">
-            <i class="fas fa-images mr-2"></i>Galerie photos
-        </h3>
-        <div id="view-gallery" class="flex gap-4 overflow-x-auto pb-4 snap-x snap-mandatory"></div>
-    </section>
+                    <!-- Galerie photo -->
+                    <section id="view-gallery-section" class="hidden">
+                        <h3 class="text-xl font-bold text-gray-900 mb-4">
+                            <i class="fas fa-images mr-2"></i>Galerie photos
+                        </h3>
+                        <div id="view-gallery" class="flex gap-4 overflow-x-auto pb-4 snap-x snap-mandatory"></div>
+                    </section>
 
-    <!-- Site officiel -->
-    <section id="view-website-section" class="hidden">
-        <a id="view-website" href="#" target="_blank" rel="noopener noreferrer"
-            class="inline-flex items-center gap-3 rounded-2xl bg-black px-6 py-4 font-bold text-white transition hover:bg-gray-800">
-            <i class="fas fa-external-link-alt"></i>
-            Visiter le site officiel
-        </a>
-    </section>
+                    <!-- Site officiel -->
+                    <section id="view-website-section" class="hidden">
+                        <a id="view-website" href="#" target="_blank" rel="noopener noreferrer"
+                            class="inline-flex items-center gap-3 rounded-2xl bg-black px-6 py-4 font-bold text-white transition hover:bg-gray-800">
+                            <i class="fas fa-external-link-alt"></i>
+                            Visiter le site officiel
+                        </a>
+                    </section>
 
-</div>
-<!-- FIN DE LA SECTION MULTIMÉDIA -->
+                </div>
+                <!-- FIN DE LA SECTION MULTIMÉDIA -->
                 <div class="mt-12 flex justify-end">
                     <button id="view-edit-btn" class="text-xs font-black uppercase tracking-widest text-gray-300 hover:text-black py-2 px-4 border border-gray-100 rounded-xl transition">Modifier la fiche</button>
                 </div>
@@ -225,625 +246,101 @@
     </div>
 
     <!-- MODAL FORM -->
-    <div id="form-modal" onclick="closeOnBackdrop(event)" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-[60] backdrop-blur-sm overflow-y-auto">
-        <div onclick="event.stopPropagation()" class="bg-white rounded-[2.5rem] p-8 md:p-10 max-w-xl w-full shadow-2xl my-auto">
+    <div id="form-modal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-[60] backdrop-blur-sm overflow-y-auto">
+        <div data-modal-card class="bg-white rounded-[2.5rem] p-8 md:p-10 max-w-xl w-full shadow-2xl my-auto">
             <h2 id="form-title" class="text-3xl font-bold mb-8">Nouveau Souvenir</h2>
             <form id="piece-form" class="space-y-5">
                 <input type="hidden" id="edit-id">
-                <input type="text" id="title" required placeholder="Titre de la pièce" class="w-full p-5 bg-gray-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-black">
-                <input type="text" id="author" required placeholder="Mise en scène / Compagnie" class="w-full p-5 bg-gray-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-black">
+                <input type="text" id="title" required maxlength="200" placeholder="Titre de la pièce" class="w-full p-5 bg-gray-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-black">
+                <input type="text" id="author" required maxlength="200" placeholder="Mise en scène / Compagnie" class="w-full p-5 bg-gray-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-black">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <input type="text" id="venue" placeholder="Le Théâtre" class="w-full p-5 bg-gray-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-black">
+                    <input type="text" id="venue" maxlength="200" placeholder="Le Théâtre" class="w-full p-5 bg-gray-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-black">
                     <input type="date" id="view-date-input" required class="w-full p-5 bg-gray-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-black">
                 </div>
                 <div class="space-y-3 bg-gray-50 p-5 rounded-3xl">
                     <div class="flex justify-between items-center"><label class="text-xs font-black uppercase tracking-widest text-gray-400">Note du spectacle</label><span class="bg-black text-white px-4 py-2 rounded-xl font-bold"><span id="rating-val">3</span> / 5</span></div>
                     <input type="range" id="rating" min="0" max="5" step="0.5" value="3" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-black mt-2">
                 </div>
-                <textarea id="critique" rows="4" placeholder="Quelques mots sur votre ressenti..." class="w-full p-5 bg-gray-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-black"></textarea>
+                <textarea id="critique" rows="4" maxlength="5000" placeholder="Quelques mots sur votre ressenti..." class="w-full p-5 bg-gray-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-black"></textarea>
 
-<!-- NOUVEAUX CHAMPS MULTIMÉDIAS -->
-<div class="space-y-5 rounded-3xl border border-gray-100 bg-white p-5">
-    <h3 class="font-bold text-gray-900">
-        <i class="fas fa-photo-video mr-2"></i>
-        Médias et liens
-    </h3>
+                <!-- CHAMPS MULTIMÉDIAS -->
+                <div class="space-y-5 rounded-3xl border border-gray-100 bg-white p-5">
+                    <h3 class="font-bold text-gray-900">
+                        <i class="fas fa-photo-video mr-2"></i>
+                        Médias et liens
+                    </h3>
 
-    <div>
-        <label for="youtube-url" class="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">
-            Vidéo YouTube (facultatif)
-        </label>
-        <input type="url" id="youtube-url"
-            placeholder="https://www.youtube.com/watch?v=..."
-            class="w-full p-4 bg-gray-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-black">
-        <p class="text-xs text-gray-400 mt-2">La vidéo sera intégrée à la fiche.</p>
-    </div>
+                    <div>
+                        <label for="youtube-url" class="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">
+                            Vidéo YouTube (facultatif)
+                        </label>
+                        <input type="url" id="youtube-url"
+                            placeholder="https://www.youtube.com/watch?v=..."
+                            class="w-full p-4 bg-gray-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-black">
+                        <p class="text-xs text-gray-400 mt-2">La vidéo sera intégrée à la fiche.</p>
+                    </div>
 
-    <div>
-        <label for="website-url" class="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">
-            Site officiel de la compagnie (facultatif)
-        </label>
-        <input type="url" id="website-url"
-            placeholder="https://www.exemple.fr"
-            class="w-full p-4 bg-gray-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-black">
-    </div>
+                    <div>
+                        <label for="website-url" class="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">
+                            Site officiel de la compagnie (facultatif)
+                        </label>
+                        <input type="url" id="website-url"
+                            placeholder="https://www.exemple.fr"
+                            class="w-full p-4 bg-gray-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-black">
+                    </div>
 
-    <div>
-        <label for="image-urls" class="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">
-            Liens des photos (facultatif)
-        </label>
-        <textarea id="image-urls" rows="4"
-            placeholder="https://hebergeur.fr/photo1.jpg&#10;https://hebergeur.fr/photo2.jpg"
-            class="w-full p-4 bg-gray-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-black"></textarea>
-        <p class="text-xs text-gray-400 mt-2">
-            Un lien direct par ligne. Tu peux ajouter autant de photos que tu veux.
-        </p>
-    </div>
-</div>
-<!-- FIN DES NOUVEAUX CHAMPS -->
+                    <div>
+                        <label for="image-urls" class="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">
+                            Liens des photos (facultatif)
+                        </label>
+                        <textarea id="image-urls" rows="4"
+                            placeholder="https://hebergeur.fr/photo1.jpg&#10;https://hebergeur.fr/photo2.jpg"
+                            class="w-full p-4 bg-gray-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-black"></textarea>
+                        <p class="text-xs text-gray-400 mt-2">
+                            Un lien HTTPS direct par ligne. Tu peux ajouter autant de photos que tu veux.
+                        </p>
+                    </div>
+                </div>
+                <!-- FIN DES CHAMPS MULTIMÉDIAS -->
                 <div class="flex gap-4 pt-4">
-                    <button type="button" onclick="closeModals()" class="flex-1 py-5 font-bold text-gray-400">Annuler</button>
+                    <button type="button" id="form-cancel-btn" class="flex-1 py-5 font-bold text-gray-400">Annuler</button>
                     <button type="submit" class="flex-1 py-5 bg-black text-white rounded-3xl font-bold shadow-lg">Enregistrer</button>
                 </div>
             </form>
         </div>
     </div>
 
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
-        import { getFirestore, collection, addDoc, updateDoc, onSnapshot, query, where, deleteDoc, doc, serverTimestamp, enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
-        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
-
-        const firebaseConfig = {
-            apiKey: "AIzaSyAdbffCQYoEj7Xq9e2kML65YtEMcTBBYO8",
-            authDomain: "fir-84302.firebaseapp.com",
-            projectId: "fir-84302",
-            storageBucket: "fir-84302.firebasestorage.app",
-            messagingSenderId: "856418485712",
-            appId: "1:856418485712:web:19b408f133b2697cb5a5d5"
-        };
-
-        const app = initializeApp(firebaseConfig);
-        const db = getFirestore(app);
-        const auth = getAuth(app);
-
-        try { enableIndexedDbPersistence(db); } catch (err) {}
-        setPersistence(auth, browserLocalPersistence);
-
-        let currentUser = null;
-        let allPieces = [];
-        let unsubscribe = null;
-        let isSignUp = false;
-
-        const authScreen = document.getElementById('auth-screen');
-        const mainContent = document.getElementById('main-content');
-        const authForm = document.getElementById('auth-form');
-        const toggleAuthBtn = document.getElementById('toggle-auth-mode');
-        const authSubmitBtn = document.getElementById('auth-submit-btn');
-
-        toggleAuthBtn.onclick = () => {
-            isSignUp = !isSignUp;
-            authSubmitBtn.innerText = isSignUp ? "Créer mon carnet" : "Se connecter";
-            toggleAuthBtn.innerText = isSignUp ? "Déjà un compte ? Se connecter" : "S'inscrire";
-        };
-
-        authForm.onsubmit = async (e) => {
-            e.preventDefault();
-            const email = document.getElementById('auth-email').value;
-            const password = document.getElementById('auth-password').value;
-            try {
-                if (isSignUp) await createUserWithEmailAndPassword(auth, email, password);
-                else await signInWithEmailAndPassword(auth, email, password);
-            } catch (err) { alert("Erreur d'authentification. Vérifiez vos identifiants."); }
-        };
-
-        window.logout = () => signOut(auth);
-
-        onAuthStateChanged(auth, (user) => {
-            if (user) {
-                currentUser = user;
-                document.getElementById('user-display').innerText = user.email.split('@')[0];
-                authScreen.style.display = 'none';
-                mainContent.classList.replace('opacity-0', 'opacity-100');
-                mainContent.classList.remove('pointer-events-none');
-                loadPieces();
-            } else {
-                currentUser = null;
-                authScreen.style.display = 'flex';
-                mainContent.classList.replace('opacity-100', 'opacity-0');
-                mainContent.classList.add('pointer-events-none');
-                if (unsubscribe) unsubscribe();
-            }
-        });
-
-        function loadPieces() {
-            if (unsubscribe) unsubscribe();
-            const q = query(collection(db, "pieces"), where("userId", "==", currentUser.uid));
-            unsubscribe = onSnapshot(q, (snapshot) => {
-                allPieces = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-                applyFilters();
-            });
-        }
-
-        window.applyFilters = () => {
-            const search = document.getElementById('search-input').value.toLowerCase();
-            const sort = document.getElementById('sort-select').value;
-            
-            let filtered = allPieces.filter(p => 
-                p.title.toLowerCase().includes(search) || 
-                p.author.toLowerCase().includes(search) || 
-                (p.venue && p.venue.toLowerCase().includes(search))
-            );
-
-            filtered.sort((a, b) => {
-                switch(sort) {
-                    case 'date-desc': return new Date(b.viewDate || 0) - new Date(a.viewDate || 0);
-                    case 'date-asc': return new Date(a.viewDate || 0) - new Date(b.viewDate || 0);
-                    case 'rating-desc': return b.rating - a.rating;
-                    case 'venue-asc': return (a.venue || '').localeCompare(b.venue || '');
-                    default: return 0;
-                }
-            });
-
-            renderPieces(filtered);
-            renderTopFiveInModal();
-        };
-
-        window.renderPieces = (data) => {
-            const listEl = document.getElementById('theater-list');
-            const loading = document.getElementById('loading');
-            if (loading) loading.remove();
-            listEl.innerHTML = '';
-
-            data.forEach(piece => {
-                const color = getColorByRating(piece.rating);
-                const card = document.createElement('div');
-                card.className = "theater-card bg-white rounded-[2.5rem] p-7 shadow-sm border border-gray-100 flex flex-col relative overflow-hidden cursor-pointer";
-                card.onclick = () => openViewModal(piece.id);
-                card.innerHTML = `
-                    <div class="flex justify-between items-start mb-6">
-                        <div class="rating-badge w-12 h-12 rounded-xl flex items-center justify-center text-white font-black shadow-md" style="background-color: ${color}">${piece.rating}</div>
-                        <button onclick="event.stopPropagation(); deletePiece('${piece.id}')" class="w-10 h-10 flex items-center justify-center text-gray-200 hover:text-red-400 transition"><i class="fas fa-trash-alt text-sm"></i></button>
-                    </div>
-                    <h3 class="text-xl font-bold text-gray-900 leading-tight mb-1 line-clamp-2">${piece.title}</h3>
-                    <p class="text-gray-400 text-sm font-medium line-clamp-1 mb-6">${piece.author}</p>
-                    <div class="mt-auto pt-4 flex items-center text-[10px] font-black uppercase tracking-widest text-gray-300 border-t border-gray-50">
-                        <i class="fas fa-calendar-alt mr-2"></i> ${piece.viewDate ? new Date(piece.viewDate).toLocaleDateString('fr-FR') : 'Date libre'}
-                    </div>
-                `;
-                listEl.appendChild(card);
-            });
-        };
-
-        // PANTHÉON MODAL LOGIC
-        window.openTopFiveModal = () => {
-            document.getElementById('top-five-modal').classList.replace('hidden', 'flex');
-            document.body.classList.add('modal-open');
-            renderTopFiveInModal();
-        };
-
-        window.renderTopFiveInModal = () => {
-            const topFive = allPieces
-                .filter(p => p.isTopFive)
-                .sort((a, b) => (a.topRank || 99) - (b.topRank || 99))
-                .slice(0, 5);
-            
-            const list = document.getElementById('pantheon-list');
-            const emptyMsg = document.getElementById('pantheon-empty');
-            
-            if (topFive.length > 0) {
-                emptyMsg.classList.add('hidden');
-                list.innerHTML = topFive.map((p, i) => `
-                    <div class="flex items-center gap-4 bg-white/5 p-4 rounded-3xl border border-white/5 hover:bg-white/10 transition cursor-pointer" onclick="openViewModal('${p.id}')">
-                        <div class="top-rank-circle w-10 h-10 rounded-full flex items-center justify-center font-black flex-shrink-0">${i+1}</div>
-                        <div class="flex-grow min-w-0">
-                            <h4 class="font-bold truncate text-sm">${p.title}</h4>
-                            <p class="text-[10px] text-gray-500 uppercase tracking-widest">${p.venue || 'Théâtre'}</p>
-                        </div>
-                        <div class="flex flex-col gap-1">
-                            <button onclick="event.stopPropagation(); moveRank('${p.id}', -1)" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/20 flex items-center justify-center text-xs">↑</button>
-                            <button onclick="event.stopPropagation(); moveRank('${p.id}', 1)" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/20 flex items-center justify-center text-xs">↓</button>
-                        </div>
-                    </div>
-                `).join('');
-            } else {
-                list.innerHTML = '';
-                emptyMsg.classList.remove('hidden');
-            }
-        };
-
-        window.toggleTopFiveFromView = async (id) => {
-            const piece = allPieces.find(p => p.id === id);
-            const currentTopCount = allPieces.filter(p => p.isTopFive).length;
-            
-            if (!piece.isTopFive && currentTopCount >= 5) {
-                alert("Votre Panthéon est déjà plein ! Retirez un spectacle pour en ajouter un nouveau.");
-                return;
-            }
-
-            const newState = !piece.isTopFive;
-            await updateDoc(doc(db, "pieces", id), { 
-                isTopFive: newState,
-                topRank: newState ? currentTopCount + 1 : null
-            });
-            
-            // Update the star icon immediately in view
-            updateStarIcon(id, newState);
-        };
-
-        function updateStarIcon(id, isTop) {
-            const btn = document.getElementById('view-star-btn');
-            if (isTop) {
-                btn.classList.replace('bg-gray-50', 'bg-amber-400');
-                btn.classList.replace('text-gray-200', 'text-white');
-                btn.classList.add('text-white');
-                btn.classList.remove('text-gray-400');
-            } else {
-                btn.classList.replace('bg-amber-400', 'bg-gray-50');
-                btn.classList.replace('text-white', 'text-gray-400');
-                btn.classList.add('text-gray-400');
-            }
-        }
-
-        window.moveRank = async (id, dir) => {
-            const topFive = allPieces.filter(p => p.isTopFive).sort((a, b) => (a.topRank || 0) - (b.topRank || 0));
-            const idx = topFive.findIndex(p => p.id === id);
-            const newIdx = idx + dir;
-            if (newIdx >= 0 && newIdx < topFive.length) {
-                const other = topFive[newIdx];
-                await updateDoc(doc(db, "pieces", id), { topRank: other.topRank });
-                await updateDoc(doc(db, "pieces", other.id), { topRank: topFive[idx].topRank });
-            }
-        };
-
-        window.openFormModal = (id = null) => {
-            const form = document.getElementById('piece-form');
-            form.reset();
-            document.getElementById('edit-id').value = id || '';
-            document.getElementById('form-title').innerText = id ? "Modifier le souvenir" : "Nouveau Souvenir";
-            if (id) {
-                const p = allPieces.find(p => p.id === id);
-                document.getElementById('title').value = p.title;
-                document.getElementById('author').value = p.author;
-                document.getElementById('venue').value = p.venue || '';
-                document.getElementById('view-date-input').value = p.viewDate || '';
-                document.getElementById('rating').value = p.rating;
-                document.getElementById('rating-val').innerText = p.rating;
-                document.getElementById('critique').value = p.critique || '';
-				document.getElementById('youtube-url').value = p.youtubeUrl || '';
-				document.getElementById('website-url').value = p.websiteUrl || '';
-				document.getElementById('image-urls').value =
-   		 			Array.isArray(p.imageUrls) ? p.imageUrls.join('\n') : '';
-            } else {
-                document.getElementById('rating-val').innerText = "3";
-                document.getElementById('rating').value = 3;
-            }
-            document.getElementById('form-modal').classList.replace('hidden', 'flex');
-            document.body.classList.add('modal-open');
-        };
-
-        window.closeModals = () => {
-            document.querySelectorAll('#view-modal, #form-modal, #top-five-modal').forEach(m => {
-                m.classList.replace('flex', 'hidden');
-            });
-            document.body.classList.remove('modal-open');
-        };
-
-        window.closeOnBackdrop = (event) => {
-            if (event.target.id === 'view-modal' || event.target.id === 'form-modal' || event.target.id === 'top-five-modal') {
-                closeModals();
-            }
-        };
-
-        document.getElementById('piece-form').onsubmit = async (e) => {
-            e.preventDefault();
-            const id = document.getElementById('edit-id').value;
-            const data = {
-                title: document.getElementById('title').value,
-                author: document.getElementById('author').value,
-                venue: document.getElementById('venue').value,
-                viewDate: document.getElementById('view-date-input').value,
-                rating: parseFloat(document.getElementById('rating').value),
-                critique: document.getElementById('critique').value,
-		youtubeUrl: document.getElementById('youtube-url').value.trim(),
-		websiteUrl: document.getElementById('website-url').value.trim(),
-		imageUrls: document.getElementById('image-urls').value
-   		 .split(/\r?\n/)
-   		 .map(url => url.trim())
-    		 .filter(Boolean),
-                userId: currentUser.uid,
-                updatedAt: serverTimestamp()
-            };
-            if (id) await updateDoc(doc(db, "pieces", id), data);
-            else { data.createdAt = serverTimestamp(); await addDoc(collection(db, "pieces"), data); }
-            closeModals();
-        };
-
-        window.openViewModal = (id) => {
-            // Close other modals if any
-            closeModals();
-            
-            const p = allPieces.find(p => p.id === id);
-            const color = getColorByRating(p.rating);
-            
-            document.getElementById('view-header-color').style.backgroundColor = color;
-            document.getElementById('view-rating').style.backgroundColor = color;
-            document.getElementById('view-rating').innerText = p.rating;
-            document.getElementById('view-title').innerText = p.title;
-            document.getElementById('view-author').innerText = p.author;
-            document.getElementById('view-venue').innerText = p.venue || 'Théâtre libre';
-            document.getElementById('view-date').innerText = p.viewDate ? new Date(p.viewDate).toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric'}) : 'Date inconnue';
-            document.getElementById('view-critique').innerText = p.critique || "Aucun ressenti enregistré.";
-// Afficher la vidéo YouTube, les photos et le site officiel
-renderPieceMedia(p);
-			
-            // Setup Star button
-            const starBtn = document.getElementById('view-star-btn');
-            starBtn.onclick = () => toggleTopFiveFromView(id);
-            updateStarIcon(id, p.isTopFive);
-            
-            // Setup Edit button
-            document.getElementById('view-edit-btn').onclick = () => {
-                closeModals();
-                openFormModal(id);
-            };
-
-            document.getElementById('view-modal').classList.replace('hidden', 'flex');
-            document.body.classList.add('modal-open');
-        };
-
-        window.deletePiece = async (id) => { 
-            if(confirm("Voulez-vous vraiment supprimer ce souvenir ?")) {
-                await deleteDoc(doc(db, "pieces", id)); 
-            }
-        };
-
-        function getColorByRating(r) {
-            if (r >= 4.5) return '#D4AF37'; 
-            if (r >= 4.0) return '#E67E22'; 
-            if (r >= 3.0) return '#706fd3'; 
-            if (r >= 2.0) return '#34ace0'; 
-            return '#aaa69d';
-        }
-        document.getElementById('rating').addEventListener('input', e => document.getElementById('rating-val').innerText = e.target.value);
-
-/* ===== NOUVELLES FONCTIONNALITÉS MULTIMÉDIAS ===== */
-
-let lightboxImages = [];
-let lightboxIndex = 0;
-
-// N'accepter que les URL HTTP(S).
-function getSafeHttpUrl(value) {
-    try {
-        const url = new URL(value);
-        return ['http:', 'https:'].includes(url.protocol) ? url.href : null;
-    } catch {
-        return null;
-    }
-}
-
-// Accepter les formats YouTube classiques et youtu.be.
-function getYouTubeEmbedUrl(value) {
-    const safeUrl = getSafeHttpUrl(value);
-    if (!safeUrl) return null;
-
-    try {
-        const url = new URL(safeUrl);
-        let videoId = '';
-
-        if (url.hostname === 'youtu.be' || url.hostname === 'www.youtu.be') {
-            videoId = url.pathname.split('/').filter(Boolean)[0] || '';
-        } else if (
-            ['youtube.com', 'www.youtube.com', 'm.youtube.com',
-             'youtube-nocookie.com', 'www.youtube-nocookie.com']
-                .includes(url.hostname)
-        ) {
-            if (url.pathname === '/watch') {
-                videoId = url.searchParams.get('v') || '';
-            } else {
-                const match = url.pathname.match(
-                    /^\/(?:embed|shorts|live)\/([a-zA-Z0-9_-]+)/
-                );
-                videoId = match ? match[1] : '';
-            }
-        }
-
-        if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return null;
-        return `https://www.youtube-nocookie.com/embed/${videoId}`;
-    } catch {
-        return null;
-    }
-}
-
-// Afficher les médias dans la fiche.
-function renderPieceMedia(piece) {
-    const container = document.getElementById('view-media-section');
-    const videoSection = document.getElementById('view-video-section');
-    const gallerySection = document.getElementById('view-gallery-section');
-    const websiteSection = document.getElementById('view-website-section');
-    const video = document.getElementById('view-video');
-    const gallery = document.getElementById('view-gallery');
-    const website = document.getElementById('view-website');
-
-    // Réinitialiser pour ne pas conserver les médias de la fiche précédente.
-    video.src = '';
-    gallery.replaceChildren();
-    website.removeAttribute('href');
-    videoSection.classList.add('hidden');
-    gallerySection.classList.add('hidden');
-    websiteSection.classList.add('hidden');
-    container.classList.add('hidden');
-
-    // Vidéo YouTube.
-    const embedUrl = getYouTubeEmbedUrl(piece.youtubeUrl || '');
-    if (embedUrl) {
-        video.src = embedUrl;
-        videoSection.classList.remove('hidden');
-        container.classList.remove('hidden');
-    }
-
-    // Galerie photo.
-    const imageUrls = Array.isArray(piece.imageUrls)
-        ? [...new Set(piece.imageUrls
-            .map(url => typeof url === 'string' ? getSafeHttpUrl(url) : null)
-            .filter(Boolean))]
-        : [];
-
-    if (imageUrls.length) {
-        gallery.replaceChildren();
-
-        imageUrls.forEach((url, index) => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className =
-                'flex-shrink-0 snap-start overflow-hidden rounded-2xl ' +
-                'bg-gray-100 focus:outline-none focus:ring-2 focus:ring-black';
-            button.setAttribute('aria-label', `Agrandir la photo ${index + 1}`);
-
-            const img = document.createElement('img');
-            img.src = url;
-            img.alt = `Photo ${index + 1} de ${piece.title || 'la fiche'}`;
-            img.loading = 'lazy';
-            img.className =
-                'h-48 w-64 object-cover transition duration-300 hover:scale-105';
-
-            img.onerror = () => {
-                button.remove();
-                if (!gallery.querySelector('img')) {
-                    gallerySection.classList.add('hidden');
-                }
-                if (
-                    videoSection.classList.contains('hidden') &&
-                    websiteSection.classList.contains('hidden') &&
-                    gallerySection.classList.contains('hidden')
-                ) {
-                    container.classList.add('hidden');
-                }
-            };
-
-            button.appendChild(img);
-            button.addEventListener('click', () => openPhotoLightbox(imageUrls, index));
-            gallery.appendChild(button);
-        });
-
-        gallerySection.classList.remove('hidden');
-        container.classList.remove('hidden');
-    }
-
-    // Site officiel.
-    const websiteUrl = getSafeHttpUrl(piece.websiteUrl || '');
-    if (websiteUrl) {
-        website.href = websiteUrl;
-        websiteSection.classList.remove('hidden');
-        container.classList.remove('hidden');
-    }
-}
-
-// Ouvrir la visionneuse.
-window.openPhotoLightbox = (images, index) => {
-    lightboxImages = images;
-    lightboxIndex = index;
-    updateLightboxPhoto();
-
-    const lightbox = document.getElementById('photo-lightbox');
-    lightbox.classList.remove('hidden');
-    lightbox.classList.add('flex');
-    document.body.classList.add('modal-open');
-};
-
-// Mettre à jour la photo agrandie.
-function updateLightboxPhoto() {
-    if (!lightboxImages.length) return;
-
-    document.getElementById('lightbox-image').src = lightboxImages[lightboxIndex];
-    document.getElementById('lightbox-counter').textContent =
-        `${lightboxIndex + 1} / ${lightboxImages.length}`;
-
-    document.getElementById('photo-prev').classList.toggle(
-        'hidden', lightboxImages.length < 2
-    );
-    document.getElementById('photo-next').classList.toggle(
-        'hidden', lightboxImages.length < 2
-    );
-}
-
-// Passer à la photo précédente ou suivante.
-window.changeLightboxPhoto = (direction) => {
-    if (!lightboxImages.length) return;
-
-    lightboxIndex =
-        (lightboxIndex + direction + lightboxImages.length) % lightboxImages.length;
-
-    updateLightboxPhoto();
-};
-
-// Fermer la visionneuse.
-window.closePhotoLightbox = () => {
-    const lightbox = document.getElementById('photo-lightbox');
-    lightbox.classList.add('hidden');
-    lightbox.classList.remove('flex');
-    document.getElementById('lightbox-image').src = '';
-    lightboxImages = [];
-
-    if (!document.querySelector(
-        '#view-modal.flex, #form-modal.flex, #top-five-modal.flex'
-    )) {
-        document.body.classList.remove('modal-open');
-    }
-};
-
-// Navigation au clavier dans la visionneuse.
-document.addEventListener('keydown', event => {
-    const lightbox = document.getElementById('photo-lightbox');
-    if (lightbox.classList.contains('hidden')) return;
-
-    if (event.key === 'Escape') closePhotoLightbox();
-    if (event.key === 'ArrowLeft') changeLightboxPhoto(-1);
-    if (event.key === 'ArrowRight') changeLightboxPhoto(1);
-});
-
-/* ===== FIN DES FONCTIONNALITÉS MULTIMÉDIAS ===== */
-    </script>
-
-<!-- VISIONNEUSE DES PHOTOS -->
-<div id="photo-lightbox"
-    class="fixed inset-0 z-[120] hidden items-center justify-center bg-black/95 p-4"
-    role="dialog" aria-modal="true" aria-label="Photo agrandie"
-    onclick="if(event.target === this) closePhotoLightbox()">
-
-    <button type="button" onclick="closePhotoLightbox()"
-        aria-label="Fermer"
-        class="absolute right-5 top-5 z-10 flex h-12 w-12 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20">
-        <i class="fas fa-times text-2xl"></i>
-    </button>
-
-    <button type="button" id="photo-prev" onclick="changeLightboxPhoto(-1)"
-        aria-label="Photo précédente"
-        class="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-4 text-white hover:bg-white/20">
-        <i class="fas fa-chevron-left"></i>
-    </button>
-
-    <img id="lightbox-image" src="" alt="Photo agrandie"
-        class="max-h-[85vh] max-w-[80vw] rounded-xl object-contain">
-
-    <button type="button" id="photo-next" onclick="changeLightboxPhoto(1)"
-        aria-label="Photo suivante"
-        class="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-4 text-white hover:bg-white/20">
-        <i class="fas fa-chevron-right"></i>
-    </button>
-
-    <p id="lightbox-counter"
-        class="absolute bottom-5 text-sm text-white/80"></p>
-</div>
-<!-- FIN VISIONNEUSE -->
-
+    <!-- VISIONNEUSE DES PHOTOS -->
+    <div id="photo-lightbox"
+        class="fixed inset-0 z-[120] hidden items-center justify-center bg-black/95 p-4"
+        role="dialog" aria-modal="true" aria-label="Photo agrandie">
+
+        <button type="button" id="lightbox-close-btn"
+            aria-label="Fermer"
+            class="absolute right-5 top-5 z-10 flex h-12 w-12 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20">
+            <i class="fas fa-times text-2xl"></i>
+        </button>
+
+        <button type="button" id="photo-prev"
+            aria-label="Photo précédente"
+            class="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-4 text-white hover:bg-white/20">
+            <i class="fas fa-chevron-left"></i>
+        </button>
+
+        <img id="lightbox-image" src="" alt="Photo agrandie"
+            class="max-h-[85vh] max-w-[80vw] rounded-xl object-contain">
+
+        <button type="button" id="photo-next"
+            aria-label="Photo suivante"
+            class="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-4 text-white hover:bg-white/20">
+            <i class="fas fa-chevron-right"></i>
+        </button>
+
+        <p id="lightbox-counter"
+            class="absolute bottom-5 text-sm text-white/80"></p>
+    </div>
+    <!-- FIN VISIONNEUSE -->
+
+    <script type="module" src="app.js"></script>
 </body>
-    <script>
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js')
-    .then(() => console.log('Service Worker enregistré !'))
-    .catch(err => console.error('Erreur SW:', err));
-}
-</script>
-
 </html>
