@@ -15,7 +15,7 @@ import { getFirestore, collection, addDoc, updateDoc, onSnapshot, query, where, 
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
 
 const firebaseConfig = {
-    apiKey: "AIzaSyAdbffCQYoEj7Xq9e2kML65YtEMcTBBYO8", // ← À ROTER AVANT PUBLICATION
+    apiKey: "AIzaSyC5r7vYlrmFQd2zR_YZSYkK_XqFsXvayOE", // ← À ROTER AVANT PUBLICATION
     authDomain: "fir-84302.firebaseapp.com",
     projectId: "fir-84302",
     storageBucket: "fir-84302.firebasestorage.app",
